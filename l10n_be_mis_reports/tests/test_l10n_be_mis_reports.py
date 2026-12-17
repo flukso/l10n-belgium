@@ -63,3 +63,40 @@ class TestL10nBeMisReports(AccountTestInvoicingCommon):
     def test_balance_sheet_abridged(self):
         values = self._evaluate("new_mis_report_bs_m02_f")
         self.assertAlmostEqual(values["rub_20_58"], 1210.0)
+
+    def test_vat_declaration_grids(self):
+        """The VAT template follows the signs of the l10n_be tax report:
+        tax tags have no +/- prefix anymore since 18.0."""
+        chart = self.env["account.chart.template"]
+        tax_sale = chart.ref("attn_VAT-OUT-21-L")
+        tax_purchase = chart.ref("attn_VAT-IN-V81-21")
+        self._create_invoice_one_line(
+            move_type="out_refund",
+            price_unit=100.0,
+            tax_ids=tax_sale,
+            partner_id=self.partner_a,
+            invoice_date="2026-03-16",
+            post=True,
+        )
+        self._create_invoice_one_line(
+            move_type="in_invoice",
+            price_unit=200.0,
+            tax_ids=tax_purchase,
+            partner_id=self.partner_a,
+            invoice_date="2026-03-17",
+            post=True,
+        )
+        values = self._evaluate("mis_report_vat")
+        expected = {
+            "grid_03": 1000.0,
+            "grid_54": 210.0,
+            "grid_49": 100.0,
+            "grid_64": 21.0,
+            "grid_81": 200.0,
+            "grid_59": 42.0,
+            "grid_xx": 210.0,
+            "grid_yy": 63.0,
+            "grid_71": 147.0,
+        }
+        for grid, amount in expected.items():
+            self.assertAlmostEqual(values[grid], amount, msg=grid)
