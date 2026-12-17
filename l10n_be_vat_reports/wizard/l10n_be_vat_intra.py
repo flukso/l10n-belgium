@@ -1,8 +1,6 @@
 # Copyright 2004-2010 Tiny SPRL
 # Copyright 2018 ACSONE SA/NV
 # Copyright 2020 Coop IT Easy SC
-import time
-
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -222,78 +220,6 @@ group by 1, 2, 3
             "type": "ir.actions.act_window",
             "target": "inline",
         }
-
-    def get_company_address(self, company):
-        address = company.partner_id.address_get(["invoice"])
-
-        if address.get("invoice"):
-            ads = self.env["res.partner"].browse([address["invoice"]])
-            city = ads.city or ""
-            post_code = ads.zip or ""
-            country = ads.country_id.code if ads.country_id else ""
-
-            if ads.street and ads.street2:
-                street = f"{ads.street} {ads.street2}"
-            elif ads.street:
-                street = ads.street
-            else:
-                street = ""
-
-            address_data = {
-                "street": street,
-                "city": city,
-                "post_code": post_code,
-                "country": country,
-            }
-
-        else:
-            address_data = {
-                "street": "",
-                "city": "",
-                "post_code": "",
-                "country": "",
-            }
-
-        return address_data
-
-    def _get_data(self):
-        self.ensure_one()
-
-        # company data
-        company = self.env.company
-        company_vat = company.partner_id.vat
-        if not company_vat:
-            raise UserError(self.env._("No VAT number associated with your company."))
-        company_vat = company_vat.replace(" ", "").upper()
-        email = company.partner_id.email or ""
-        phone = company.partner_id.phone or ""
-        company_address = self.get_company_address(company)
-
-        # report data
-        seq_declarantnum = self.env["ir.sequence"].next_by_code("declarantnum")
-        dnum = company_vat[2:] + seq_declarantnum[-4:]
-
-        client_list = self.client_ids.to_dict()
-
-        data = {
-            "company_name": company.name,
-            "company_vat": company_vat,
-            "vatnum": company_vat[2:],
-            "mand_id": self.mand_id,
-            "sender_date": str(time.strftime("%Y-%m-%d")),
-            "email": email,
-            "phone": phone,
-            "period": self.period_code,
-            "clientlist": client_list,
-            "comments": self.comments,
-            "issued_by": company_vat[:2],
-            "dnum": dnum,
-            "clientnbr": str(len(self.client_ids)),
-            "amountsum": round(self.amount_total, 2),
-            "partner_wo_vat": self.partner_wo_vat,
-        }
-        data.update(company_address)
-        return data
 
     def create_xml(self):
         self.ensure_one()

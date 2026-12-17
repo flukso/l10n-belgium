@@ -3,18 +3,19 @@
 
 from lxml.etree import XML
 
-from odoo.fields import Command
+from odoo import fields
 
-from odoo.addons.base.tests.common import BaseCommon
+from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 
 
-class TestVatReportsCommon(BaseCommon):
+class TestVatReportsCommon(AccountTestInvoicingCommon):
     @classmethod
+    @AccountTestInvoicingCommon.setup_country("be")
     def setUpClass(cls):
         super().setUpClass()
-        company = cls.env.ref("base.demo_company_be")
-        cls.env.user.company_id = company
-        cls.env.user.company_ids = [Command.set(company.ids)]
+
+    def _get_tax(self):
+        raise NotImplementedError()
 
     def _create_test_data(self, invoice_tax):
         company = self.env.company
@@ -29,36 +30,12 @@ class TestVatReportsCommon(BaseCommon):
         invoice.action_post()
 
     def _create_test_invoice(self, invoice_tax):
-        company = self.env.company
-        account_line = self.env["account.account"].search(
-            [
-                ("account_type", "=", "income"),
-                ("company_ids", "in", company.id),
-            ],
-            limit=1,
-        )
-        return self.env["account.move"].create(
-            {
-                "move_type": "out_invoice",
-                "company_id": company.id,
-                "currency_id": self.env.ref("base.EUR").id,
-                "invoice_line_ids": [
-                    (
-                        0,
-                        0,
-                        {
-                            "name": "Computer SC234",
-                            "price_unit": 450.0,
-                            "quantity": 1.0,
-                            "product_id": self.env.ref("product.product_product_3").id,
-                            "product_uom_id": self.env.ref("uom.product_uom_unit").id,
-                            "tax_ids": [(6, 0, [invoice_tax.id])],
-                            "account_id": account_line.id,
-                        },
-                    )
-                ],
-                "partner_id": self.partner.id,
-            }
+        return self.init_invoice(
+            "out_invoice",
+            partner=self.partner,
+            invoice_date=fields.Date.today(),
+            amounts=[450.0],
+            taxes=invoice_tax,
         )
 
     def _get_xml_from_report_action(self, report_action):

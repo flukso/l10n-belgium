@@ -4,6 +4,8 @@
 
 from datetime import date
 
+from stdnum.eu import vat as eu_vat
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -149,9 +151,7 @@ where
         }
         self.env.cr.execute(query, args)
         for seq, record in enumerate(self.env.cr.dictfetchall(), start=1):
-            record["vat"] = self.env["res.partner"].fix_eu_vat_number(
-                be_id, record["vat"]
-            )
+            record["vat"] = eu_vat.compact(record["vat"])
             record["seq"] = seq
             partners |= partner_vat_list_client_model.create(record)
 
