@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <template id="l10n_be_vat_declaration_xml_template">
+        <VATConsignment
+            VATDeclarationsNbr="1"
+            xmlns="http://www.minfin.fgov.be/VATConsignment"
+            xmlns:common="http://www.minfin.fgov.be/InputCommon"
+        >
+            <t t-foreach="docs" t-as="vat_wizard">
+                <t t-set="company" t-value="vat_wizard.mr_instance_id.company_id" />
+                <VATDeclaration
+                    t-att-DeclarantReference="vat_wizard.compute_declarant_reference()"
+                    SequenceNumber="1"
+                >
+                    <Declarant>
+                        <common:VATNumber t-out="vat_wizard.declarant_vat" />
+                        <common:Name t-out="company.name" />
+                        <common:Street t-out="company.street" />
+                        <common:PostCode t-out="company.zip" />
+                        <common:City t-out="company.city" />
+                        <common:CountryCode t-out="company.country_id.code" />
+                        <common:EmailAddress t-out="company.email" />
+                        <common:Phone t-out="vat_wizard.declarant_phone" />
+                    </Declarant>
+                    <Period>
+                        <t t-if="vat_wizard.period == 'month'">
+                            <Month t-out="vat_wizard.period_value" />
+                        </t>
+                        <t t-else="">
+                            <Quarter t-out="vat_wizard.period_value" />
+                        </t>
+                        <Year t-out="vat_wizard.mr_instance_id.date_from.year" />
+                    </Period>
+                    <Data>
+                        <t t-set="grids" t-value="vat_wizard.prepare_xml_data()" />
+                        <!--
+                            QWeb drops an element whose t-out is None but
+                            moves its static attributes to the next element:
+                            only render the grids that have an amount.
+                        -->
+                        <t
+                            t-foreach="['00', '01', '02', '03', '44', '45', '46', '47', '48', '49', '54', '55', '56', '57', '59', '61', '62', '63', '64', '71', '72', '81', '82', '83', '84', '85', '86', '87', '88']"
+                            t-as="grid"
+                        >
+                            <t t-set="amount" t-value="grids.get('grid_' + grid)" />
+                            <Amount
+                                t-if="amount"
+                                t-att-GridNumber="int(grid)"
+                                t-out="amount"
+                            />
+                        </t>
+                        <t t-if="vat_wizard.grid_91">
+                            <Amount
+                                GridNumber="91"
+                                t-out="'{:.2f}'.format(round(vat_wizard.grid_91, 2))"
+                            />
+                        </t>
+                    </Data>
+                    <ClientListingNihil
+                        t-out="'YES' if vat_wizard.client_listing_nihil else 'NO'"
+                    />
+                    <Ask
+                        t-att-Restitution="'YES' if vat_wizard.ask_restitution else 'NO'"
+                        t-att-Payment="'YES' if vat_wizard.ask_payment else 'NO'"
+                    />
+                </VATDeclaration>
+            </t>
+        </VATConsignment>
+    </template>
+
+    <record model="ir.actions.report" id="l10n_be_vat_declaration_xml_report">
+        <field name="name">Periodical VAT Declaration - XML</field>
+        <field
+            name="report_name"
+        >l10n_be_mis_reports_xml.l10n_be_vat_declaration_xml_template</field>
+        <field name="report_type">qweb-xml</field>
+        <field name="print_report_name">object.mr_instance_id.name</field>
+        <field name="model">be.vat.declaration.wizard</field>
+        <field name="xml_declaration">true</field>
+    </record>
+</odoo>
