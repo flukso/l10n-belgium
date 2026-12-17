@@ -1,0 +1,5 @@
+id,name,model_id,group_id/id,operation,domain
+access_partner_vat_intra,access_partner_vat_intra,partner.vat.intra,base.group_user,cru,
+access_partner_vat_list,access_partner_vat_list,partner.vat.list,base.group_user,cru,
+access_partner_vat_list_client,access_partner_vat_list_client,partner.vat.list.client,base.group_user,cru,
+access_vat_intra_client,access_vat_intra_client,vat.intra.client,base.group_user,cru,
