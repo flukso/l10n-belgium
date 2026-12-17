@@ -60,6 +60,38 @@ class TestXMLReports(AccountTestInvoicingCommon):
         self.assertEqual(declaration.findtext("v:Period/v:Quarter", namespaces=NS), "3")
         self.assertEqual(declaration.findtext("v:Period/v:Year", namespaces=NS), "2026")
         self.assertEqual(declaration.find("v:Ask", NS).get("Restitution"), "YES")
+        # no grid has an amount: no Amount element, and no stray attribute
+        self.assertFalse(declaration.findall("v:Data/v:Amount", NS))
+        self.assertEqual(declaration.find("v:ClientListingNihil", NS).attrib, {})
+
+    def test_be_vat_declaration_amounts(self):
+        tax_21 = self.env["account.chart.template"].ref("attn_VAT-OUT-21-L")
+        self._create_invoice_one_line(
+            price_unit=1000.0,
+            tax_ids=tax_21,
+            partner_id=self.partner_a,
+            invoice_date="2026-08-10",
+            post=True,
+        )
+        vat_wizard = (
+            self.env["be.vat.declaration.wizard"]
+            .with_context(active_id=self.mr_instance.id)
+            .create({"period": "quarter"})
+        )
+        report = self.env.ref(
+            "l10n_be_mis_reports_xml.l10n_be_vat_declaration_xml_report"
+        )
+        xml, _format = self.env["ir.actions.report"]._render(
+            report.report_name, vat_wizard.ids
+        )
+        declaration = etree.fromstring(xml).find("v:VATDeclaration", NS)
+        amounts = {
+            amount.get("GridNumber"): amount.text
+            for amount in declaration.findall("v:Data/v:Amount", NS)
+        }
+        self.assertEqual(amounts.get("3"), "1000.00")
+        self.assertEqual(amounts.get("54"), "210.00")
+        self.assertEqual(declaration.find("v:ClientListingNihil", NS).attrib, {})
 
     def test_generate_xml_requires_company_vat(self):
         self.env.company.vat = False
