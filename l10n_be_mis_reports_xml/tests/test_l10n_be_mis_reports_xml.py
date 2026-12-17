@@ -60,8 +60,11 @@ class TestXMLReports(AccountTestInvoicingCommon):
         self.assertEqual(declaration.findtext("v:Period/v:Quarter", namespaces=NS), "3")
         self.assertEqual(declaration.findtext("v:Period/v:Year", namespaces=NS), "2026")
         self.assertEqual(declaration.find("v:Ask", NS).get("Restitution"), "YES")
-        # no grid has an amount: no Amount element, and no stray attribute
-        self.assertFalse(declaration.findall("v:Data/v:Amount", NS))
+        # no grid has an amount: Data still needs one Amount (XSD), grid 71
+        amounts = declaration.findall("v:Data/v:Amount", NS)
+        self.assertEqual(
+            [(a.get("GridNumber"), a.text) for a in amounts], [("71", "0.00")]
+        )
         self.assertEqual(declaration.find("v:ClientListingNihil", NS).attrib, {})
 
     def test_be_vat_declaration_amounts(self):
@@ -91,6 +94,7 @@ class TestXMLReports(AccountTestInvoicingCommon):
         }
         self.assertEqual(amounts.get("3"), "1000.00")
         self.assertEqual(amounts.get("54"), "210.00")
+        self.assertNotIn(None, amounts)
         self.assertEqual(declaration.find("v:ClientListingNihil", NS).attrib, {})
 
     def test_generate_xml_requires_company_vat(self):

@@ -34,20 +34,20 @@
                     <Data>
                         <t t-set="grids" t-value="vat_wizard.prepare_xml_data()" />
                         <!--
-                            QWeb drops an element whose t-out is None but
-                            moves its static attributes to the next element:
-                            only render the grids that have an amount.
+                            Only the grids that have an amount, as
+                            (GridNumber, amount): QWeb drops an element whose
+                            t-out is None but moves its static attributes to
+                            the next element, and it omits an attribute whose
+                            value is 0. Data needs at least one Amount: a
+                            declaration without any amount reports grid 71 at
+                            zero.
                         -->
                         <t
-                            t-foreach="['00', '01', '02', '03', '44', '45', '46', '47', '48', '49', '54', '55', '56', '57', '59', '61', '62', '63', '64', '71', '72', '81', '82', '83', '84', '85', '86', '87', '88']"
-                            t-as="grid"
-                        >
-                            <t t-set="amount" t-value="grids.get('grid_' + grid)" />
-                            <Amount
-                                t-if="amount"
-                                t-att-GridNumber="int(grid)"
-                                t-out="amount"
-                            />
+                            t-set="amounts"
+                            t-value="[(str(int(grid)), grids['grid_' + grid]) for grid in ['00', '01', '02', '03', '44', '45', '46', '47', '48', '49', '54', '55', '56', '57', '59', '61', '62', '63', '64', '71', '72', '81', '82', '83', '84', '85', '86', '87', '88'] if grids.get('grid_' + grid)] or [('71', '0.00')]"
+                        />
+                        <t t-foreach="amounts" t-as="amount">
+                            <Amount t-att-GridNumber="amount[0]" t-out="amount[1]" />
                         </t>
                         <t t-if="vat_wizard.grid_91">
                             <Amount
