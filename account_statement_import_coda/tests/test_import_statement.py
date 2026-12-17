@@ -16,37 +16,41 @@ class TestCodaFile(TransactionCase):
     (account.statement.import)
     """
 
-    def setUp(self):
-        super().setUp()
-        bank_account = self.env["res.partner.bank"].create(
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        bank_account = cls.env["res.partner.bank"].create(
             {
-                "acc_number": "BE46737018594236",
+                "account_number": "BE46737018594236",
                 "bank_bic": "KREDBEBB",
-                "partner_id": self.env.ref("base.main_partner").id,
-                "company_id": self.env.ref("base.main_company").id,
-                "bank_id": self.env.ref("base.res_bank_1").id,
+                "bank_name": "Test Bank",
+                "partner_id": cls.company.partner_id.id,
+                "company_id": cls.company.id,
             }
         )
-        eur = self.env.ref("base.EUR")
+        eur = cls.env.ref("base.EUR")
         eur.write({"active": True})
         journal_vals = {
             "name": "Bank Journal - (test coda)",
             "code": "TBNK",
             "type": "bank",
             "bank_account_id": bank_account.id,
+            "company_id": cls.company.id,
         }
-        if self.env.company.currency_id != eur:
+        if cls.company.currency_id != eur:
             # coda files are in EUR
             journal_vals.update({"currency_id": eur.id})
-        self.journal = self.env["account.journal"].create(journal_vals)
-        self.statement_import_model = self.env["account.statement.import"]
-        self.bank_statement_model = self.env["account.bank.statement"]
-        self.coda_file = base64.b64encode(
-            file_open(
-                "account_statement_import_coda/test_coda_file/Ontvangen_CODA.2012-01-11-18.59.15.txt",
-                "rb",
-            ).read()
-        )
+        cls.journal = cls.env["account.journal"].create(journal_vals)
+        cls.statement_import_model = cls.env["account.statement.import"]
+        cls.bank_statement_model = cls.env["account.bank.statement"]
+        cls.bank_statement_line_model = cls.env["account.bank.statement.line"]
+        with file_open(
+            "account_statement_import_coda/test_coda_file/"
+            "Ontvangen_CODA.2012-01-11-18.59.15.txt",
+            "rb",
+        ) as coda_file:
+            cls.coda_file = base64.b64encode(coda_file.read()).decode()
 
     def test_coda_file_import(self):
         bank_statement_import = self.statement_import_model.create(
@@ -84,13 +88,63 @@ class TestCodaFile(TransactionCase):
             "refer the movement record",
         )
 
-    def test_coda_file_import_twice(self):
-        bank_statement_import = self.statement_import_model.create(
+    def _import_coda_file(self):
+        wizard = self.statement_import_model.create(
             {
                 "statement_file": self.coda_file,
                 "statement_filename": "Coda test file",
             }
         )
-        bank_statement_import.import_file_button()
-        with self.assertRaises(UserError):
-            bank_statement_import.import_file_button()
+        return wizard.import_file_button()
+
+    def _journal_lines(self):
+        return self.bank_statement_line_model.search(
+            [("journal_id", "=", self.journal.id)]
+        )
+
+    def test_coda_file_import_twice(self):
+        self._import_coda_file()
+        lines = self._journal_lines()
+        self.assertTrue(lines)
+        self.assertTrue(all(lines.mapped("unique_import_id")))
+        self.assertEqual(
+            len(lines), len(set(lines.mapped("unique_import_id")))
+        )
+        with self.assertRaisesRegex(UserError, "already imported"):
+            self._import_coda_file()
+        # The second import must not create any new statement line
+        self.assertEqual(self._journal_lines(), lines)
+
+    def test_coda_file_import_lines(self):
+        self._import_coda_file()
+        statement = self.bank_statement_model.search(
+            [("journal_id", "=", self.journal.id)]
+        )
+        self.assertEqual(len(statement), 1)
+        self.assertEqual(statement.name, "2012/135")
+        # Globalisation records are not imported, only their details
+        self.assertEqual(len(statement.line_ids), 7)
+        # The sample file's movements do not add up to its closing balance,
+        # so only the sum of the imported movements is checked
+        self.assertAlmostEqual(
+            sum(statement.line_ids.mapped("amount")), 1715.11, places=2
+        )
+        for line in statement.line_ids:
+            self.assertTrue(
+                line.unique_import_id.startswith(
+                    f"BE46737018594236-{self.journal.id}-"
+                ),
+                line.unique_import_id,
+            )
+
+    def test_get_acc_number_suffix(self):
+        """A CODA file holding only the end of the account number is matched
+        to the full number of the bank journal"""
+        wizard = self.statement_import_model
+        self.assertEqual(wizard._get_acc_number("737018594236"), "BE46737018594236")
+        self.assertEqual(wizard._get_acc_number("000000000000"), "000000000000")
+        self.assertFalse(wizard._get_acc_number(None))
+
+    def test_not_a_coda_file(self):
+        wizard = self.statement_import_model
+        self.assertFalse(wizard._check_coda(b"not a coda file"))

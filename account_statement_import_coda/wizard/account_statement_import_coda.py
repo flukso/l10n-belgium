@@ -10,6 +10,8 @@ from dateutil import parser as date_parser
 from odoo import api, models
 from odoo.exceptions import UserError
 
+from odoo.addons.base.models.res_partner_bank import sanitize_account_number
+
 _logger = logging.getLogger(__name__)
 
 try:
@@ -41,14 +43,23 @@ class AccountStatementImport(models.TransientModel):
         # fix for Triodos Bank coda file
         # Check if we match the exact acc_number or the end of an acc number
         # in order to return the iban number when the coda
+        if not acc_number:
+            return acc_number
         journal = self.env["account.journal"].search(
-            [("bank_acc_number", "=like", "%" + acc_number)]
+            [
+                ("type", "=", "bank"),
+                (
+                    "bank_account_id.sanitized_account_number",
+                    "=like",
+                    "%" + sanitize_account_number(acc_number),
+                ),
+            ]
         )
         # if not found or ambiguious
         if not journal or len(journal) > 1:
             return acc_number
 
-        return journal.bank_acc_number
+        return journal.bank_account_id.sanitized_account_number
 
     @api.model
     def _parse_file(self, data_file):
@@ -73,7 +84,7 @@ class AccountStatementImport(models.TransientModel):
         currency = None
         if statements:
             acc_number = statements[0].acc_number
-            currency = statement.currency
+            currency = statements[0].currency
         return currency, self._get_acc_number(acc_number), vals_bank_statements
 
     def get_st_vals(self, statement):
@@ -200,10 +211,3 @@ class AccountStatementImport(models.TransientModel):
             + "-"
             + line.transaction_date,
         }
-
-    @api.model
-    def _complete_statement(self, stmts_vals, journal_id, account_number):
-        stmts_vals = super()._complete_statement(stmts_vals, journal_id, account_number)
-        journal = self.env["account.journal"].browse(journal_id)
-        stmts_vals["name"] = "{}/{}".format(journal.code, stmts_vals["name"])
-        return stmts_vals
